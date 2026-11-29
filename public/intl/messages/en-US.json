@@ -455,6 +455,18 @@
       "value": "How many days each user was active"
     }
   ],
+  "label.axis-days-active": [
+    {
+      "type": 0,
+      "value": "Number of days active"
+    }
+  ],
+  "label.axis-day-of-trial": [
+    {
+      "type": 0,
+      "value": "Day of the trial"
+    }
+  ],
   "label.dashboard": [
     {
       "type": 0,

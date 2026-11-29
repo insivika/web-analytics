@@ -537,6 +537,8 @@ export const labels = defineMessages({
     defaultMessage: 'How many days each user was active',
   },
   trialDay: { id: 'label.trial-day', defaultMessage: 'Trial day' },
+  axisDaysActive: { id: 'label.axis-days-active', defaultMessage: 'Number of days active' },
+  axisDayOfTrial: { id: 'label.axis-day-of-trial', defaultMessage: 'Day of the trial' },
   activeDays: { id: 'label.active-days', defaultMessage: 'Active days' },
   weeklyCohorts: { id: 'label.weekly-cohorts', defaultMessage: 'Weekly cohorts' },
   signupWeek: { id: 'label.signup-week', defaultMessage: 'Signup week' },

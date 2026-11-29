@@ -74,6 +74,8 @@
   "label.custom-range": "Custom range",
   "label.daily-active": "Share of users active on each trial day",
   "label.days-active-per-user": "How many days each user was active",
+  "label.axis-days-active": "Number of days active",
+  "label.axis-day-of-trial": "Day of the trial",
   "label.dashboard": "Dashboard",
   "label.data": "Data",
   "label.date": "Date",

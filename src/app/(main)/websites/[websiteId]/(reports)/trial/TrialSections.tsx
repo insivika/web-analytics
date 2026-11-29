@@ -329,7 +329,9 @@ export function TrialFunnel({ report }: { report: TrialReport }) {
 
 function VerticalBars({
   bars,
+  axisLabel,
 }: {
+  axisLabel?: string;
   bars: {
     key: string | number;
     label: string;
@@ -341,7 +343,7 @@ function VerticalBars({
     muted?: boolean;
   }[];
 }) {
-  return (
+  const chart = (
     <Row alignItems="flex-end" gap="2" height="240px" paddingTop="6">
       {bars.map(bar => (
         <Column
@@ -379,6 +381,17 @@ function VerticalBars({
       ))}
     </Row>
   );
+
+  if (!axisLabel) return chart;
+
+  return (
+    <Column gap="2">
+      {chart}
+      <Text size="1" color="muted" align="center">
+        {axisLabel} →
+      </Text>
+    </Column>
+  );
 }
 
 export function TrialDailyActive({ report }: { report: TrialReport }) {
@@ -391,6 +404,7 @@ export function TrialDailyActive({ report }: { report: TrialReport }) {
         {trackingText(report.activeDays.since, report.activeDays.n)}
       </Text>
       <VerticalBars
+        axisLabel={formatMessage(labels.axisDayOfTrial)}
         bars={report.dailyActive.map(point => ({
           key: point.day,
           label: String(point.day),
@@ -427,6 +441,7 @@ export function TrialActiveDaysHistogram({ report }: { report: TrialReport }) {
         {trackingText(report.activeDays.since, report.activeDays.n)}
       </Text>
       <VerticalBars
+        axisLabel={formatMessage(labels.axisDaysActive)}
         bars={buckets.map(bucket => ({
           key: bucket.days,
           label: String(bucket.days),
