@@ -78,29 +78,20 @@ const baseOptions = {
 
 export interface ChartMonth {
   label: string;
-  stripe: number;
-  appStores: number;
-  meta: number;
-  google: number;
+  moneyIn: number;
+  moneyOut: number;
   net: number;
 }
 
-/** Money in (solid) and ad spend (dashed), one line per source. */
-export interface FlowsLabels {
-  stripe: string;
-  appStores: string;
-  meta: string;
-  google: string;
-}
-
-export function FlowsChart({
+/** Money in (solid) against money out (dashed), per month. */
+export function InOutChart({
   months,
   band,
   labels,
 }: {
   months: ChartMonth[];
   band: [number, number];
-  labels: FlowsLabels;
+  labels: { moneyIn: string; moneyOut: string };
 }) {
   const canvas = useChart(
     () => ({
@@ -109,27 +100,15 @@ export function FlowsChart({
         labels: months.map(m => m.label),
         datasets: [
           line(
-            labels.stripe,
-            months.map(m => m.stripe),
-            ROI_COLORS.stripe,
+            labels.moneyIn,
+            months.map(m => m.moneyIn),
+            ROI_COLORS.positive,
             false,
           ),
           line(
-            labels.appStores,
-            months.map(m => m.appStores),
-            ROI_COLORS.appStores,
-            false,
-          ),
-          line(
-            labels.meta,
-            months.map(m => m.meta),
-            ROI_COLORS.meta,
-            true,
-          ),
-          line(
-            labels.google,
-            months.map(m => m.google),
-            ROI_COLORS.google,
+            labels.moneyOut,
+            months.map(m => m.moneyOut),
+            ROI_COLORS.negative,
             true,
           ),
         ],
@@ -195,69 +174,6 @@ export function NetChart({
   );
   return (
     <div style={{ position: 'relative', height: 220 }}>
-      <canvas ref={canvas} />
-    </div>
-  );
-}
-
-/** Next 12 months of net income: today's ad spend vs the slider spend. */
-export function OutlookChart({
-  labels,
-  today,
-  projected,
-  todayLabel,
-  projectedLabel,
-}: {
-  labels: string[];
-  today: number[];
-  projected: number[];
-  todayLabel: string;
-  projectedLabel: string;
-}) {
-  const better = projected[projected.length - 1] >= today[today.length - 1];
-  const color = better ? ROI_COLORS.positive : ROI_COLORS.negative;
-  const canvas = useChart(
-    () => ({
-      type: 'line',
-      data: {
-        labels,
-        datasets: [
-          {
-            label: projectedLabel,
-            data: projected,
-            borderColor: color,
-            backgroundColor: color,
-            borderWidth: 3,
-            pointRadius: 2,
-            tension: 0.25,
-          },
-          {
-            label: todayLabel,
-            data: today,
-            borderColor: 'rgba(128,128,128,0.8)',
-            backgroundColor: 'rgba(128,128,128,0.8)',
-            borderWidth: 2,
-            borderDash: [6, 4],
-            pointRadius: 0,
-          },
-        ],
-      },
-      options: {
-        ...(baseOptions as any),
-        animation: { duration: 0 },
-        scales: {
-          ...(baseOptions as any).scales,
-          y: {
-            ...(baseOptions as any).scales.y,
-            suggestedMin: Math.min(0, ...projected, ...today),
-          },
-        },
-      },
-    }),
-    [labels.join(), projected.join(), today.join(), todayLabel, projectedLabel],
-  );
-  return (
-    <div style={{ position: 'relative', height: 240 }}>
       <canvas ref={canvas} />
     </div>
   );

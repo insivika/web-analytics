@@ -1,16 +1,25 @@
 'use client';
 import { Box, Button, Column, Grid, Row, Text } from '@umami/react-zen';
-import { Fragment, type ReactNode, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
 import {
   useLocale,
   useMessages,
   useNavigation,
+  useRoiMoneyQuery,
   useRoiReportQuery,
   useUpdateQuery,
 } from '@/components/hooks';
 import { formatDate } from '@/lib/date';
+import {
+  type MoneyGroup,
+  type MoneyMonth,
+  type MoneyTxn,
+  sumMoneyMonths,
+  type Upcoming,
+  vendorTotals,
+} from '@/lib/money';
 import {
   type MonthRow,
   periodBand,
@@ -19,9 +28,21 @@ import {
   type RoiPeriod,
   sumMonths,
 } from '@/lib/roi';
-import { buildEconomics, DEFAULT_SETTINGS, LAST_30_DAYS, type Lookback } from '@/lib/roiBreakEven';
-import { type ChartMonth, FlowsChart, NetChart, ROI_COLORS } from './RoiCharts';
-import { RoiPayoff } from './RoiPayoff';
+import { type ChartMonth, InOutChart, NetChart, ROI_COLORS } from './RoiCharts';
+
+/** Bank amounts are shown to the cent; they are meant to match Mercury exactly. */
+const cents = (n: number) =>
+  `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+const TXN_PREVIEW = 25;
+const GROUP_NAMES: Record<MoneyGroup, string> = {
+  income: 'Money in',
+  ads: 'Ads',
+  costs: 'Other costs',
+  transfer: 'Transfer',
+};
 
 const usd = (n: number | null | undefined) =>
   n === null || n === undefined
@@ -123,6 +144,50 @@ function Arrow({ rate }: { rate: string }) {
   );
 }
 
+/** Payers or vendors with their totals, largest first. */
+function VendorList({
+  rows,
+  empty,
+}: {
+  rows: { name: string; total: number; count: number }[];
+  empty: string;
+}) {
+  if (!rows.length) {
+    return (
+      <Text color="muted" size="2">
+        {empty}
+      </Text>
+    );
+  }
+  return (
+    <Grid columns="1fr auto" gap="2">
+      {rows.map(r => (
+        <Fragment key={r.name}>
+          <Text>
+            {r.name}
+            {r.count > 1 && (
+              <Text color="muted" size="1">
+                {' '}
+                × {r.count}
+              </Text>
+            )}
+          </Text>
+          <Text align="right">{cents(r.total)}</Text>
+        </Fragment>
+      ))}
+    </Grid>
+  );
+}
+
+function SubTotal({ label, value }: { label: string; value: number }) {
+  return (
+    <Row justifyContent="space-between">
+      <Text weight="bold">{label}</Text>
+      <Text weight="bold">{cents(value)}</Text>
+    </Row>
+  );
+}
+
 export function RoiPage({ websiteId }: { websiteId: string }) {
   const { formatMessage, labels, messages } = useMessages();
   const { locale } = useLocale();
@@ -131,25 +196,11 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
     ? (query.period as RoiPeriod)
     : '3-months';
   const { data, error, isLoading } = useRoiReportQuery(websiteId);
+  const moneyQuery = useRoiMoneyQuery(websiteId);
+  const money = moneyQuery.data;
   const sync = useUpdateQuery(`/websites/${websiteId}/roi/sync`);
   const [syncing, setSyncing] = useState(false);
-  const [lookback, setLookback] = useState<Lookback>(LAST_30_DAYS);
-  const projection = data?.projection;
-  const economics = useMemo(
-    () =>
-      projection?.channels && projection.history.length
-        ? buildEconomics(
-            projection.history,
-            projection.channels,
-            projection.plans,
-            projection.retention,
-            lookback,
-            DEFAULT_SETTINGS,
-            projection.trialCohorts ?? [],
-          )
-        : null,
-    [projection, lookback],
-  );
+  const [showAllTxns, setShowAllTxns] = useState(false);
 
   const periodLabels: Record<RoiPeriod, string> = {
     'this-month': formatMessage(labels.roiThisMonth),
@@ -178,18 +229,35 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
   const months: MonthRow[] = data?.months ?? [];
   const selected = periodRows(months, period);
   const p = sumMonths(selected);
+  const selectedMonths = selected.map(m => m.month);
   const currentMonth = months[months.length - 1]?.month;
 
-  // Charts and table start at the first month with any activity.
+  const hasBank = !!money?.connected && !!money?.months;
+  const moneyMonths: MoneyMonth[] = money?.months ?? [];
+  const moneyByMonth = new Map(moneyMonths.map(m => [m.month, m]));
+  const txns: MoneyTxn[] = money?.txns ?? [];
+  const upcoming: Upcoming[] = money?.upcoming ?? [];
+  const bank = sumMoneyMonths(moneyMonths.filter(m => selectedMonths.includes(m.month)));
+  const income = vendorTotals(txns, selectedMonths, 'income');
+  const ads = vendorTotals(txns, selectedMonths, 'ads');
+  const costs = vendorTotals(txns, selectedMonths, 'costs');
+  const periodTxns = txns.filter(t => selectedMonths.includes(t.month));
+  const shownTxns = showAllTxns ? periodTxns : periodTxns.slice(0, TXN_PREVIEW);
+  const upcomingTotal = upcoming.reduce((s, u) => s + u.amount, 0);
+
+  // Charts and table start at the first month with any bank activity.
   const firstActive = Math.max(
-    months.findIndex(m => m.moneyIn !== 0 || m.spend !== 0),
+    months.findIndex(m => {
+      const b = moneyByMonth.get(m.month);
+      return b ? b.moneyIn !== 0 || b.moneyOut !== 0 : m.moneyIn !== 0 || m.spend !== 0;
+    }),
     0,
   );
   const shown = months.slice(firstActive);
   const band = periodBand(
     months.map(m => m.month),
     firstActive,
-    selected.map(m => m.month),
+    selectedMonths,
   );
   const monthDate = (m: string) => new Date(`${m}-01T12:00:00`);
   const short = (m: string) =>
@@ -198,19 +266,25 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
     const name = formatDate(monthDate(m), 'MMMM yyyy', locale);
     return m === currentMonth ? formatMessage(messages.roiSoFar, { month: name }) : name;
   };
-  const chartMonths: ChartMonth[] = shown.map(m => ({
-    label: short(m.month),
-    stripe: m.moneyStripe,
-    appStores: m.moneyAppStores ?? 0,
-    meta: m.spendMeta,
-    google: m.spendGoogle,
-    net: m.netIncome,
-  }));
+  const chartMonths: ChartMonth[] = shown.map(m => {
+    const b = moneyByMonth.get(m.month);
+    return {
+      label: short(m.month),
+      moneyIn: b?.moneyIn ?? 0,
+      moneyOut: b?.moneyOut ?? 0,
+      net: b?.net ?? 0,
+    };
+  });
 
-  const positive = p.netIncome >= 0;
-  const adShare = p.moneyIn > 0 ? Math.round((p.spend / p.moneyIn) * 100) : null;
+  const positive = bank.net >= 0;
   const periodName = periodLabels[period].toLowerCase();
   const fmtDateTime = (d: string | Date) => formatDate(new Date(d), 'PP p', locale);
+  const fmtDay = (d: string | Date) => formatDate(new Date(d), 'MMM d', locale);
+  const upcomingWhen = (u: Upcoming) => {
+    if (u.kind === 'pending') return 'Pending now';
+    if (!u.date) return 'When Meta bills next';
+    return `Around ${fmtDay(`${u.date}T12:00:00`)}`;
+  };
 
   return (
     <Column gap="6" style={{ minWidth: 0 }}>
@@ -227,15 +301,19 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
       </Row>
 
       <LoadingPanel
-        data={data}
-        error={error}
-        isLoading={isLoading}
+        data={data && money}
+        error={error || moneyQuery.error}
+        isLoading={isLoading || moneyQuery.isLoading}
         isEmpty={false}
         minHeight="300px"
       >
-        {data && (
+        {data && money && (
           <Column gap="6">
-            {(data.stale?.length > 0 || data.spendFxGaps > 0 || data.syncErrors?.length > 0) && (
+            {(data.stale?.length > 0 ||
+              data.spendFxGaps > 0 ||
+              data.syncErrors?.length > 0 ||
+              !money.connected ||
+              money.error) && (
               <Column
                 gap="1"
                 paddingX="5"
@@ -244,6 +322,12 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
                 border
                 style={{ borderColor: ROI_COLORS.google }}
               >
+                {!money.connected && (
+                  <Text size="2">
+                    The bank is not connected. Set MERCURY_API_TOKEN to a read-only Mercury token.
+                  </Text>
+                )}
+                {money.error && <Text size="2">Mercury could not be read: {money.error}</Text>}
                 {data.stale?.map((s: any) => (
                   <Text key={s.source} size="2">
                     {formatMessage(messages.roiStale, {
@@ -268,135 +352,124 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
               </Column>
             )}
 
-            <Column gap="2">
-              <Text color="muted">
-                {formatMessage(messages.roiNetIncomeFor, { period: periodName })}
-              </Text>
-              <Text
-                size="10"
-                weight="bold"
-                style={{
-                  color: positive ? ROI_COLORS.positive : ROI_COLORS.negative,
-                  lineHeight: 1,
-                }}
-              >
-                {usd(p.netIncome)}
-              </Text>
-              <Text size="4">
-                {adShare !== null
-                  ? formatMessage(messages.roiSummaryShare, {
-                      moneyIn: usd(p.moneyIn),
-                      spend: usd(p.spend),
-                      share: adShare,
-                    })
-                  : formatMessage(messages.roiSummary, {
-                      moneyIn: usd(p.moneyIn),
-                      spend: usd(p.spend),
-                    })}
-              </Text>
-            </Column>
+            {hasBank && (
+              <>
+                <Column gap="2">
+                  <Text color="muted">Net in the bank for {periodName}</Text>
+                  <Text
+                    size="10"
+                    weight="bold"
+                    style={{
+                      color: positive ? ROI_COLORS.positive : ROI_COLORS.negative,
+                      lineHeight: 1,
+                    }}
+                  >
+                    {usd(bank.net)}
+                  </Text>
+                  <Text size="4">
+                    {usd(bank.moneyIn)} came in and {usd(bank.moneyOut)} went out.
+                  </Text>
+                </Column>
 
-            <Row gap="2" wrap="wrap" alignItems="stretch">
-              <Term
-                label={formatMessage(labels.roiStripe)}
-                value={usd(p.moneyStripe)}
-                color={ROI_COLORS.stripe}
-                sub={formatMessage(messages.roiStripeSub)}
-              />
-              <Op>+</Op>
-              <Term
-                label={formatMessage(labels.roiAppStores)}
-                value={
-                  data.appStoresAvailable
-                    ? usd(p.moneyAppStores)
-                    : formatMessage(labels.roiUnavailable)
-                }
-                color={ROI_COLORS.appStores}
-                sub={formatMessage(messages.roiAppStoresSub)}
-              />
-              <Op>−</Op>
-              <Term
-                label={formatMessage(labels.roiMetaAds)}
-                value={usd(p.spendMeta)}
-                color={ROI_COLORS.meta}
-                dashed
-              />
-              <Op>−</Op>
-              <Term
-                label={formatMessage(labels.roiGoogleAds)}
-                value={
-                  data.googleConnected ? usd(p.spendGoogle) : formatMessage(labels.roiNotConnected)
-                }
-                color={ROI_COLORS.google}
-                dashed
-              />
-              <Op>=</Op>
-              <Term
-                label={formatMessage(labels.roiNetIncome)}
-                value={usd(p.netIncome)}
-                color={positive ? ROI_COLORS.positive : ROI_COLORS.negative}
-                sub={formatMessage(messages.roiYearlySub, { amount: usd(p.yearly) })}
-              />
-            </Row>
-
-            {economics && (
-              <RoiPayoff
-                economics={economics}
-                plans={projection.plans}
-                retention={projection.retention}
-                lookback={lookback}
-                onLookback={setLookback}
-              />
-            )}
-
-            <Panel title={formatMessage(labels.roiFlowsTitle)}>
-              <Column gap="4">
-                <Row gap="5" wrap="wrap">
-                  <Text size="2">
-                    <Dot color={ROI_COLORS.stripe} />
-                    {formatMessage(labels.roiStripe)}
-                  </Text>
-                  <Text size="2">
-                    <Dot color={ROI_COLORS.appStores} />
-                    {formatMessage(labels.roiAppStores)}
-                  </Text>
-                  <Text size="2">
-                    <Dot color={ROI_COLORS.meta} dashed />
-                    {formatMessage(labels.roiMetaAds)}
-                  </Text>
-                  <Text size="2">
-                    <Dot color={ROI_COLORS.google} dashed />
-                    {formatMessage(labels.roiGoogleAds)}
-                  </Text>
+                <Row gap="2" wrap="wrap" alignItems="stretch">
+                  <Term
+                    label="Money in"
+                    value={usd(bank.moneyIn)}
+                    color={ROI_COLORS.positive}
+                    sub="Payouts that reached the bank"
+                  />
+                  <Op>−</Op>
+                  <Term label="Ads" value={usd(bank.ads)} color={ROI_COLORS.meta} dashed />
+                  <Op>−</Op>
+                  <Term
+                    label="Other costs"
+                    value={usd(bank.costs)}
+                    color={ROI_COLORS.google}
+                    dashed
+                    sub="Software and services"
+                  />
+                  <Op>=</Op>
+                  <Term
+                    label="Net"
+                    value={usd(bank.net)}
+                    color={positive ? ROI_COLORS.positive : ROI_COLORS.negative}
+                  />
                 </Row>
-                <FlowsChart
-                  months={chartMonths}
-                  band={band}
-                  labels={{
-                    stripe: formatMessage(labels.roiStripe),
-                    appStores: formatMessage(labels.roiAppStores),
-                    meta: formatMessage(labels.roiMetaAds),
-                    google: formatMessage(labels.roiGoogleAds),
-                  }}
-                />
-                <Text color="muted" size="1">
-                  {formatMessage(messages.roiFlowsNote, { period: periodName })}
-                </Text>
-              </Column>
-            </Panel>
 
-            <Panel title={formatMessage(labels.roiNetTitle)}>
-              <Column gap="3">
-                <NetChart
-                  months={chartMonths}
-                  band={band}
-                  label={formatMessage(labels.roiNetIncome)}
-                />
-                <Text color="muted" size="1">
-                  {formatMessage(messages.roiNetNote, { period: periodName })}
-                </Text>
-              </Column>
-            </Panel>
+                <Grid columns={{ xs: '1fr', md: '1fr 1fr' }} gap="3">
+                  <Panel title="Where money came from">
+                    <Column gap="3">
+                      <VendorList rows={income} empty="Nothing came in." />
+                      <SubTotal label="Money in" value={bank.moneyIn} />
+                    </Column>
+                  </Panel>
+                  <Panel title="Where money went">
+                    <Column gap="3">
+                      <Text color="muted" size="2">
+                        Ads
+                      </Text>
+                      <VendorList rows={ads} empty="No ad charges." />
+                      <Text color="muted" size="2">
+                        Other costs
+                      </Text>
+                      <VendorList rows={costs} empty="No other charges." />
+                      <SubTotal label="Money out" value={bank.moneyOut} />
+                    </Column>
+                  </Panel>
+                </Grid>
+
+                <Panel title="Coming up in the next month">
+                  <Column gap="3">
+                    {upcoming.length === 0 ? (
+                      <Text color="muted" size="2">
+                        No charges expected.
+                      </Text>
+                    ) : (
+                      <Grid columns="1fr auto auto" gap="2" style={{ columnGap: 24 }}>
+                        {upcoming.map(u => (
+                          <Fragment key={`${u.kind}:${u.name}:${u.date}`}>
+                            <Text>{u.name}</Text>
+                            <Text color="muted">{upcomingWhen(u)}</Text>
+                            <Text align="right">
+                              {u.estimate ? '≈ ' : ''}
+                              {cents(u.amount)}
+                            </Text>
+                          </Fragment>
+                        ))}
+                      </Grid>
+                    )}
+                    {upcoming.length > 0 && <SubTotal label="Expected" value={upcomingTotal} />}
+                    <Text color="muted" size="1">
+                      Bills that repeat monthly, plus ad spend not yet charged to the bank.
+                    </Text>
+                  </Column>
+                </Panel>
+
+                <Panel title="Money in and out by month">
+                  <Column gap="4">
+                    <Row gap="5" wrap="wrap">
+                      <Text size="2">
+                        <Dot color={ROI_COLORS.positive} />
+                        Money in
+                      </Text>
+                      <Text size="2">
+                        <Dot color={ROI_COLORS.negative} dashed />
+                        Money out
+                      </Text>
+                    </Row>
+                    <InOutChart
+                      months={chartMonths}
+                      band={band}
+                      labels={{ moneyIn: 'Money in', moneyOut: 'Money out' }}
+                    />
+                  </Column>
+                </Panel>
+
+                <Panel title="Net by month">
+                  <NetChart months={chartMonths} band={band} label="Net" />
+                </Panel>
+              </>
+            )}
 
             <Panel title={formatMessage(labels.roiFunnelTitle)}>
               <Column gap="3">
@@ -427,54 +500,50 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
             <Panel title={formatMessage(labels.roiAllMonths)}>
               <Box overflowX="auto" style={{ width: 0, minWidth: '100%' }}>
                 <Grid
-                  columns="minmax(150px,1.3fr) repeat(9, minmax(80px,1fr))"
+                  columns="minmax(150px,1.3fr) repeat(8, minmax(80px,1fr))"
                   gap="3"
-                  style={{ minWidth: 960 }}
+                  style={{ minWidth: 880 }}
                 >
-                  {(
-                    [
-                      [labels.roiMonth, null, false],
-                      [labels.roiStripe, ROI_COLORS.stripe, false],
-                      [labels.roiAppStoresShort, ROI_COLORS.appStores, false],
-                      [labels.roiMeta, ROI_COLORS.meta, true],
-                      [labels.roiGoogle, ROI_COLORS.google, true],
-                      [labels.roiNetIncome, null, false],
-                      [labels.roiVisitors, null, false],
-                      [labels.roiAppUsers, null, false],
-                      [labels.roiTrials, null, false],
-                      [labels.roiNewPaying, null, false],
-                    ] as [any, string | null, boolean][]
-                  ).map(([label, color, dashed], i) => (
+                  {[
+                    formatMessage(labels.roiMonth),
+                    'Money in',
+                    'Ads',
+                    'Other costs',
+                    'Net',
+                    formatMessage(labels.roiVisitors),
+                    formatMessage(labels.roiAppUsers),
+                    formatMessage(labels.roiTrials),
+                    formatMessage(labels.roiNewPaying),
+                  ].map((label, i) => (
                     <Text
-                      key={label.id}
+                      key={label}
                       color="muted"
                       align={i === 0 ? 'left' : 'right'}
                       wrap="nowrap"
                     >
-                      {color && <Dot color={color} dashed={dashed} />}
-                      {formatMessage(label)}
+                      {label}
                     </Text>
                   ))}
                   {shown
                     .slice()
                     .reverse()
                     .map(r => {
-                      const inPeriod = selected.some(s => s.month === r.month);
+                      const inPeriod = selectedMonths.includes(r.month);
+                      const b = moneyByMonth.get(r.month);
                       return (
                         <Fragment key={r.month}>
                           <Text weight={inPeriod ? 'bold' : undefined}>{long(r.month)}</Text>
-                          <Text align="right">{usd(r.moneyStripe)}</Text>
-                          <Text align="right">{usd(r.moneyAppStores)}</Text>
-                          <Text align="right">{usd(r.spendMeta)}</Text>
-                          <Text align="right">{usd(r.spendGoogle)}</Text>
+                          <Text align="right">{usd(b?.moneyIn)}</Text>
+                          <Text align="right">{usd(b?.ads)}</Text>
+                          <Text align="right">{usd(b?.costs)}</Text>
                           <Text
                             align="right"
                             weight="bold"
                             style={{
-                              color: r.netIncome < 0 ? ROI_COLORS.negative : ROI_COLORS.positive,
+                              color: (b?.net ?? 0) < 0 ? ROI_COLORS.negative : ROI_COLORS.positive,
                             }}
                           >
-                            {usd(r.netIncome)}
+                            {usd(b?.net)}
                           </Text>
                           <Text align="right">{int(r.visitors)}</Text>
                           <Text align="right" color="muted">
@@ -489,9 +558,62 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
               </Box>
             </Panel>
 
+            {hasBank && (
+              <Panel title={`Bank transactions, ${periodName}`}>
+                <Column gap="3">
+                  <Box overflowX="auto" style={{ width: 0, minWidth: '100%' }}>
+                    <Grid
+                      columns="90px minmax(160px,1fr) 120px 110px"
+                      gap="2"
+                      style={{ minWidth: 520, columnGap: 16 }}
+                    >
+                      {shownTxns.map(t => (
+                        <Fragment key={t.id}>
+                          <Text color="muted">{fmtDay(t.date)}</Text>
+                          <Text>
+                            {t.link ? (
+                              <a href={t.link} target="_blank" rel="noreferrer">
+                                {t.name}
+                              </a>
+                            ) : (
+                              t.name
+                            )}
+                            {t.pending && (
+                              <Text color="muted" size="1">
+                                {' '}
+                                pending
+                              </Text>
+                            )}
+                          </Text>
+                          <Text color="muted">{GROUP_NAMES[t.group]}</Text>
+                          <Text
+                            align="right"
+                            style={{ color: t.amount > 0 ? ROI_COLORS.positive : undefined }}
+                          >
+                            {cents(t.amount)}
+                          </Text>
+                        </Fragment>
+                      ))}
+                    </Grid>
+                  </Box>
+                  {periodTxns.length > TXN_PREVIEW && (
+                    <Row>
+                      <Button variant="quiet" onPress={() => setShowAllTxns(!showAllTxns)}>
+                        {showAllTxns ? 'Show fewer' : `Show all ${periodTxns.length}`}
+                      </Button>
+                    </Row>
+                  )}
+                  <Text color="muted" size="1">
+                    Transfers between your own accounts are listed but not counted.
+                  </Text>
+                </Column>
+              </Panel>
+            )}
+
             <Row gap="3" alignItems="center" wrap="wrap">
               <Text color="muted" size="2">
-                {formatMessage(messages.roiFooter)}{' '}
+                {hasBank &&
+                  `Money from the Mercury account, as of ${fmtDateTime(money.asOf)}. Months are UTC. `}
                 {data.updatedAt &&
                   formatMessage(messages.roiUpdated, { date: fmtDateTime(data.updatedAt) })}
               </Text>

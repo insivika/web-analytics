@@ -19,6 +19,9 @@ generated into `web-analytics/.env.ads.local` (git-ignored, never committed).
 | `GOOGLE_ADS_SCRIPT_SECRET` | From `.env.ads.local`. Paste the same value into the Google Ads Script |
 | `CRON_SECRET` | From `.env.ads.local`. Vercel sends it as `Authorization: Bearer …` to the nightly cron |
 | `ADS_WEBSITE_ID` | Optional. Defaults to the Cash Flow Calendar website `19a70b61-1c6c-449c-8b83-197db764884f` |
+| `MERCURY_API_TOKEN` | Read-only Mercury API token. Powers money in / money out on the ROI page |
+| `MERCURY_ACCOUNT_ID` | Optional. Defaults to the "Cash Flow Calendar" checking account |
+| `MERCURY_PAYOUT_ACCOUNT_ID`, `MERCURY_PAYOUT_NAMES` | Optional. Payouts read from another account. Defaults to Apple payouts in main checking |
 
 CLI (from a folder linked to the project, or pass `--scope philipp-as-projects`):
 

@@ -11,3 +11,14 @@ export function useRoiReportQuery(websiteId: string) {
     enabled: !!websiteId,
   });
 }
+
+export function useRoiMoneyQuery(websiteId: string) {
+  const { get, useQuery } = useApi();
+  const { modified } = useModified('roi');
+
+  return useQuery<any>({
+    queryKey: ['website:roi:money', { websiteId, modified }],
+    queryFn: () => get(`/websites/${websiteId}/roi/money`),
+    enabled: !!websiteId,
+  });
+}
