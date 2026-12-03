@@ -1,5 +1,5 @@
 'use client';
-import { Box, Button, Column, Grid, Row, Text } from '@umami/react-zen';
+import { Box, Button, Column, Grid, ListItem, Row, Select, Text } from '@umami/react-zen';
 import { Fragment, type ReactNode, useState } from 'react';
 import { LoadingPanel } from '@/components/common/LoadingPanel';
 import { Panel } from '@/components/common/Panel';
@@ -20,6 +20,7 @@ import {
   type Upcoming,
   vendorTotals,
 } from '@/lib/money';
+import type { Outlook, OutlookLine } from '@/lib/moneyOutlook';
 import {
   type MonthRow,
   periodBand,
@@ -227,7 +228,11 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
   };
 
   const months: MonthRow[] = data?.months ?? [];
-  const selected = periodRows(months, period);
+  // A single picked month (?month=yyyy-MM) takes over from the period buttons.
+  const pickedMonth = months.some(m => m.month === query.month) ? (query.month as string) : null;
+  const selected = pickedMonth
+    ? months.filter(m => m.month === pickedMonth)
+    : periodRows(months, period);
   const p = sumMonths(selected);
   const selectedMonths = selected.map(m => m.month);
   const currentMonth = months[months.length - 1]?.month;
@@ -237,6 +242,7 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
   const moneyByMonth = new Map(moneyMonths.map(m => [m.month, m]));
   const txns: MoneyTxn[] = money?.txns ?? [];
   const upcoming: Upcoming[] = money?.upcoming ?? [];
+  const outlook: Outlook | null = money?.outlook ?? null;
   const bank = sumMoneyMonths(moneyMonths.filter(m => selectedMonths.includes(m.month)));
   const income = vendorTotals(txns, selectedMonths, 'income');
   const ads = vendorTotals(txns, selectedMonths, 'ads');
@@ -277,7 +283,7 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
   });
 
   const positive = bank.net >= 0;
-  const periodName = periodLabels[period].toLowerCase();
+  const periodName = pickedMonth ? long(pickedMonth) : periodLabels[period].toLowerCase();
   const fmtDateTime = (d: string | Date) => formatDate(new Date(d), 'PP p', locale);
   const fmtDay = (d: string | Date) => formatDate(new Date(d), 'MMM d', locale);
   const upcomingWhen = (u: Upcoming) => {
@@ -292,12 +298,31 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
         {ROI_PERIODS.map(id => (
           <Button
             key={id}
-            variant={id === period ? 'primary' : 'outline'}
-            onPress={() => router.push(updateParams({ period: id }))}
+            variant={!pickedMonth && id === period ? 'primary' : 'outline'}
+            onPress={() => router.push(updateParams({ period: id, month: undefined }))}
           >
             {periodLabels[id]}
           </Button>
         ))}
+        {months.length > 0 && (
+          <Select
+            aria-label="Pick a month"
+            placeholder="Pick a month"
+            value={pickedMonth}
+            onChange={(value: any) => router.push(updateParams({ month: value }))}
+            listProps={{ style: { maxHeight: 320 } }}
+            style={{ minWidth: 190 }}
+          >
+            {months
+              .slice()
+              .reverse()
+              .map(m => (
+                <ListItem key={m.month} id={m.month}>
+                  {long(m.month)}
+                </ListItem>
+              ))}
+          </Select>
+        )}
       </Row>
 
       <LoadingPanel
@@ -444,6 +469,86 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
                     </Text>
                   </Column>
                 </Panel>
+
+                {outlook && outlook.lines.length > 0 && (
+                  <Panel
+                    title={`Outlook for ${formatDate(monthDate(outlook.month), 'MMMM', locale)}`}
+                  >
+                    <Column gap="4">
+                      <Row gap="2" wrap="wrap" alignItems="stretch">
+                        <Term
+                          label="Money in"
+                          value={usd(outlook.moneyIn.likely)}
+                          color={ROI_COLORS.positive}
+                          sub={`${usd(outlook.moneyIn.low)} to ${usd(outlook.moneyIn.high)}`}
+                        />
+                        <Op>−</Op>
+                        <Term
+                          label="Money out"
+                          value={usd(outlook.moneyOut.likely)}
+                          color={ROI_COLORS.negative}
+                          dashed
+                          sub={`${usd(outlook.moneyOut.low)} to ${usd(outlook.moneyOut.high)}`}
+                        />
+                        <Op>=</Op>
+                        <Term
+                          label="Net"
+                          value={usd(outlook.net.likely)}
+                          color={
+                            outlook.net.likely >= 0 ? ROI_COLORS.positive : ROI_COLORS.negative
+                          }
+                          sub={`${usd(outlook.net.low)} to ${usd(outlook.net.high)}`}
+                        />
+                      </Row>
+                      <Box overflowX="auto" style={{ width: 0, minWidth: '100%' }}>
+                        <Grid
+                          columns="minmax(170px,1fr) minmax(220px,2fr) 130px 90px"
+                          gap="2"
+                          style={{ minWidth: 640, columnGap: 16 }}
+                        >
+                          <Text color="muted" />
+                          <Text color="muted">Based on</Text>
+                          <Text color="muted" align="right">
+                            Range
+                          </Text>
+                          <Text color="muted" align="right">
+                            Likely
+                          </Text>
+                          {outlook.lines.map((l: OutlookLine) => (
+                            <Fragment key={l.key}>
+                              <Text>
+                                <Dot
+                                  color={
+                                    l.side === 'in' ? ROI_COLORS.positive : ROI_COLORS.negative
+                                  }
+                                  dashed={l.side === 'out'}
+                                />
+                                {l.label}
+                              </Text>
+                              <Text color="muted" size="2">
+                                {l.note}
+                              </Text>
+                              <Text align="right" color="muted" wrap="nowrap">
+                                {l.range.low === l.range.high
+                                  ? ''
+                                  : `${usd(l.range.low)} to ${usd(l.range.high)}`}
+                              </Text>
+                              <Text align="right" weight="bold">
+                                {usd(l.side === 'in' ? l.range.likely : -l.range.likely)}
+                              </Text>
+                            </Fragment>
+                          ))}
+                        </Grid>
+                      </Box>
+                      <Text color="muted" size="1">
+                        What should reach or leave the bank that month, from renewals due, store
+                        payouts, repeating bills and current ad spend. One-off charges are not
+                        included.
+                        {money.storesConnected ? '' : ' App Store and Google Play are missing.'}
+                      </Text>
+                    </Column>
+                  </Panel>
+                )}
 
                 <Panel title="Money in and out by month">
                   <Column gap="4">

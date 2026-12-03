@@ -137,13 +137,24 @@ export function addMonth(date: string): string {
 export const RECURRING_GRACE_DAYS = 5;
 export const UPCOMING_WINDOW_DAYS = 31;
 
+export interface MonthlyBill {
+  name: string;
+  /** Expected charge, positive USD. */
+  amount: number;
+  /** yyyy-MM-dd the next charge is expected. */
+  next: string;
+  /** True when recent bills varied, so the amount is their average. */
+  estimate: boolean;
+}
+
 /**
  * Bills that come about once a month: charged in at least two of the last three
  * full months and no more than once or so per month. The next one is expected a
- * month after the last. Usage-billed vendors that charge several times a month
- * (Meta's threshold billing) are left out; see unbilledAds.
+ * month after the last; a bill more than a few days late is dropped. Usage-billed
+ * vendors that charge several times a month (Meta's threshold billing) are left
+ * out; see unbilledAds.
  */
-export function recurringCharges(txns: MoneyTxn[], now = new Date()): Upcoming[] {
+export function monthlyBills(txns: MoneyTxn[], now = new Date()): MonthlyBill[] {
   const today = day(now);
   const thisMonth = monthOf(now);
   const lastThree = [1, 2, 3].map(i => {
@@ -157,29 +168,38 @@ export function recurringCharges(txns: MoneyTxn[], now = new Date()): Upcoming[]
     byVendor.set(t.name, [...(byVendor.get(t.name) ?? []), t]);
   }
 
-  const out: Upcoming[] = [];
+  const out: MonthlyBill[] = [];
   for (const [name, rows] of byVendor) {
     const recent = rows.filter(t => lastThree.includes(t.month));
     const monthsCharged = new Set(recent.map(t => t.month)).size;
     if (monthsCharged < 2 || recent.length / monthsCharged > 1.5) continue;
+    // Ad platforms are covered by their reported spend, not by a guessed repeat.
+    if (rows.some(t => t.group === 'ads') && AD_VENDORS.some(v => v.match.test(name))) continue;
 
     const sorted = [...rows].sort((a, b) => +new Date(b.date) - +new Date(a.date));
     const next = addMonth(day(sorted[0].date));
     if (+new Date(today) - +new Date(next) > RECURRING_GRACE_DAYS * DAY) continue;
-    if (+new Date(next) - +new Date(today) > UPCOMING_WINDOW_DAYS * DAY) continue;
 
     const amounts = sorted.slice(0, 3).map(t => -t.amount);
     const avg = amounts.reduce((s, a) => s + a, 0) / amounts.length;
     const steady = amounts.every(a => Math.abs(a - amounts[0]) <= 0.02 * amounts[0]);
-    out.push({
-      name,
-      amount: round2(steady ? amounts[0] : avg),
-      date: next,
-      kind: 'recurring',
-      estimate: !steady,
-    });
+    out.push({ name, amount: round2(steady ? amounts[0] : avg), next, estimate: !steady });
   }
   return out;
+}
+
+/** Monthly bills expected within the upcoming window. */
+export function recurringCharges(txns: MoneyTxn[], now = new Date()): Upcoming[] {
+  const today = day(now);
+  return monthlyBills(txns, now)
+    .filter(b => +new Date(b.next) - +new Date(today) <= UPCOMING_WINDOW_DAYS * DAY)
+    .map(b => ({
+      name: b.name,
+      amount: b.amount,
+      date: b.next,
+      kind: 'recurring' as const,
+      estimate: b.estimate,
+    }));
 }
 
 export interface DailySpend {
@@ -248,13 +268,7 @@ export function buildUpcoming(txns: MoneyTxn[], spend: DailySpend[], now = new D
       estimate: false,
     }));
   const ads = unbilledAds(spend, txns, now);
-  // Ad platforms are covered by their accrued spend, not by a guessed repeat.
-  const recurring = recurringCharges(txns, now).filter(
-    r =>
-      !AD_VENDORS.some(
-        v => v.match.test(r.name) && txns.some(t => t.name === r.name && t.group === 'ads'),
-      ),
-  );
+  const recurring = recurringCharges(txns, now);
   const dated = [...recurring, ...ads.filter(a => a.date)].sort((a, b) =>
     (a.date ?? '').localeCompare(b.date ?? ''),
   );

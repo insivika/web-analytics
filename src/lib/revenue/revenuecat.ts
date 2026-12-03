@@ -162,3 +162,16 @@ export async function fetchRcPlanPrices(
     yearlyShare: txM + txY > 0 ? txY / (txM + txY) : null,
   };
 }
+
+/** Proceeds per UTC month for the App Store and Google Play, for payout forecasts. */
+export async function fetchRcStoreProceeds(start: string, end: string, opts: RcOptions) {
+  const byStore = await fetchRcRevenueChart(start, end, 'store', opts);
+  const months = new Map<string, { appStore: number; playStore: number }>();
+  for (const [month, seg] of byStore) {
+    months.set(month, {
+      appStore: seg.get('App Store')?.proceeds ?? 0,
+      playStore: seg.get('Play Store')?.proceeds ?? 0,
+    });
+  }
+  return months;
+}

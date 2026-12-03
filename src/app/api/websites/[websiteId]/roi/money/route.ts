@@ -1,18 +1,40 @@
 import { fetchMercuryTxns, getMercuryConfig } from '@/lib/bank/mercury';
 import { type BankTxn, buildMoneyMonths, buildUpcoming, toMoneyTxns } from '@/lib/money';
+import { buildOutlook, type StoreProceeds } from '@/lib/moneyOutlook';
 import prisma from '@/lib/prisma';
 import { parseRequest } from '@/lib/request';
 import { json, unauthorized } from '@/lib/response';
+import { fetchRcStoreProceeds } from '@/lib/revenue/revenuecat';
 import { lastMonths, monthStart, ROI_MONTHS } from '@/lib/roi';
 import { canViewWebsite } from '@/permissions';
+import { getRevenueTxns } from '@/queries/prisma/revenue';
 
 // Money in and money out from the Mercury bank account, by UTC month, plus the
-// charges expected next. Read live from Mercury and cached briefly.
+// charges expected next and an outlook for next month. Read live from Mercury and cached briefly.
 export const maxDuration = 30;
 
 const CACHE_MS = 5 * 60 * 1000;
 const UNBILLED_LOOKBACK_DAYS = 70;
 let cache: { at: number; key: string; txns: BankTxn[] } | null = null;
+
+// RevenueCat's chart endpoint allows 25 requests/min; cache briefly.
+let storeCache: { at: number; key: string; value: StoreProceeds | null } | null = null;
+async function getStoreProceeds(start: string, end: string) {
+  const key = process.env.REVENUECAT_API_KEY;
+  const projectId = process.env.REVENUECAT_PROJECT_ID;
+  if (!key || !projectId) return null;
+  const cacheKey = `${start}|${end}`;
+  if (storeCache && storeCache.key === cacheKey && Date.now() - storeCache.at < 10 * 60 * 1000) {
+    return storeCache.value;
+  }
+  try {
+    const value = await fetchRcStoreProceeds(start, end, { key, projectId });
+    storeCache = { at: Date.now(), key: cacheKey, value };
+    return value;
+  } catch {
+    return storeCache?.key === cacheKey ? storeCache.value : null;
+  }
+}
 
 async function getDailySpend(websiteId: string, now: Date) {
   const from = new Date(+now - UNBILLED_LOOKBACK_DAYS * 86_400_000);
@@ -81,7 +103,11 @@ export async function GET(
   }
 
   const txns = toMoneyTxns(bank);
-  const spend = await getDailySpend(websiteId, now);
+  const [spend, revenue, stores] = await Promise.all([
+    getDailySpend(websiteId, now),
+    getRevenueTxns(websiteId),
+    getStoreProceeds(since, now.toISOString().slice(0, 10)),
+  ]);
 
   return json({
     connected: true,
@@ -90,5 +116,13 @@ export async function GET(
     months: buildMoneyMonths(months, txns),
     txns,
     upcoming: buildUpcoming(txns, spend, now),
+    outlook: buildOutlook({
+      now,
+      stripe: revenue.filter(t => t.source === 'stripe'),
+      stores,
+      txns,
+      spend,
+    }),
+    storesConnected: stores !== null,
   });
 }
