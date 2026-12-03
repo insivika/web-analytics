@@ -411,7 +411,7 @@ describe('RevenueCat revenue', () => {
           )
         : url.includes('transaction_type')
           ? chart(
-              ['Total', 'New', 'Renewal'],
+              ['Total', 'New subscription', 'Renewal'],
               [
                 [oct, 0, 0, 367.9],
                 [oct, 1, 1, 14],

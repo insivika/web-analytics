@@ -113,7 +113,8 @@ export async function fetchRcMonthly(start: string, end: string, opts: RcOptions
     );
     months.set(month, {
       proceeds: (seg.get('Total')?.proceeds ?? 0) - stripe,
-      newCustomers: seg.get('New')?.transactions ?? 0,
+      // RevenueCat names this segment "New subscription" ("New" on older charts).
+      newCustomers: (seg.get('New subscription') ?? seg.get('New'))?.transactions ?? 0,
       yearly: byDuration.get(month)?.get('P1Y')?.proceeds ?? 0,
     });
   }
