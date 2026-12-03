@@ -294,7 +294,7 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
 
   return (
     <Column gap="6" style={{ minWidth: 0 }}>
-      <Row gap="2" wrap="wrap">
+      <Row gap="2" wrap="wrap" alignItems="center">
         {ROI_PERIODS.map(id => (
           <Button
             key={id}
@@ -305,23 +305,25 @@ export function RoiPage({ websiteId }: { websiteId: string }) {
           </Button>
         ))}
         {months.length > 0 && (
-          <Select
-            aria-label="Pick a month"
-            placeholder="Pick a month"
-            value={pickedMonth}
-            onChange={(value: any) => router.push(updateParams({ month: value }))}
-            listProps={{ style: { maxHeight: 320 } }}
-            style={{ minWidth: 190 }}
-          >
-            {months
-              .slice()
-              .reverse()
-              .map(m => (
-                <ListItem key={m.month} id={m.month}>
-                  {long(m.month)}
-                </ListItem>
-              ))}
-          </Select>
+          // Sized like the buttons so it sits in the same row instead of wrapping.
+          <Row width="200px">
+            <Select
+              aria-label="Pick a month"
+              placeholder="Pick a month"
+              value={pickedMonth}
+              onChange={(value: any) => router.push(updateParams({ month: value }))}
+              listProps={{ style: { maxHeight: 320 } }}
+            >
+              {months
+                .slice()
+                .reverse()
+                .map(m => (
+                  <ListItem key={m.month} id={m.month}>
+                    {long(m.month)}
+                  </ListItem>
+                ))}
+            </Select>
+          </Row>
         )}
       </Row>
 
