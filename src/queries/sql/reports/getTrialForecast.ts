@@ -5,6 +5,7 @@ import {
   computeTrialForecast,
   DEFAULT_FORECAST_SETTINGS,
   getForecastSince,
+  PROGRESS_MODEL_ID,
   type TrialForecastReport,
 } from '@/lib/trialForecast';
 import { getWebsiteSetting } from '@/queries/prisma';
@@ -66,7 +67,9 @@ export async function getTrialForecast(
   // The back-test doesn't depend on the filters and is costly (one refit per
   // cutoff day), so it is computed with the nightly snapshot and read back here.
   // Until the first snapshot exists it is computed live.
-  const stored = await getLatestBacktest(websiteId).catch(() => null);
+  // A back-test stored by an earlier model is recomputed until tonight's snapshot.
+  const latest = await getLatestBacktest(websiteId).catch(() => null);
+  const stored = latest?.modelId === PROGRESS_MODEL_ID ? latest : null;
   const { forecast, settings, now } = await buildForecast(websiteId, filters, !stored);
   const accuracy = await getForecastSnapshots(websiteId, now)
     .then(rows =>

@@ -75,11 +75,11 @@ function HeadlineCard({
     <Column paddingX="6" paddingY="4" borderRadius="3" backgroundColor border gap="1">
       <Text weight="bold">{label}</Text>
       <Text size="8" weight="bold" wrap="nowrap">
-        {one(range.expected)}
+        {range.low === range.high ? range.low : `${range.low}–${range.high}`}
       </Text>
       <Row alignItems="center" gap="1">
         <Text color="muted" size="1">
-          {formatMessage(messages.forecastRange, { low: range.low, high: range.high })}
+          {formatMessage(messages.forecastRange, { x: one(range.expected) })}
         </Text>
         <InfoTip
           content={formatMessage(messages.forecastRangeTip, { runs: runs.toLocaleString() })}
@@ -226,12 +226,15 @@ export function TrialForecast({
     return s ? { x: s.conversions, n: s.n } : null;
   };
 
-  // "2|activated" → "2 active days in the first 3 · Activated"
+  // "d7|2-3|activated|recent" → "By day 7: 2–3 active days · Activated · active in the last 2 days"
   const segmentName = (segment: string) => {
-    const [days, activated] = segment.split('|');
-    return `${formatMessage(labels.activeDaysFirstX, { x: 3 })}: ${days.replace('-', '–')} · ${formatMessage(
-      activated === 'activated' ? labels.activated : labels.notActivated,
-    )}`;
+    const [checkpoint, days, activated, recent] = segment.split('|');
+    return formatMessage(messages.forecastSegment, {
+      day: checkpoint.replace('d', ''),
+      days: days.replace('-', '–'),
+      activated: formatMessage(activated === 'activated' ? labels.activated : labels.notActivated),
+      recent: formatMessage(recent === 'recent' ? labels.activeRecently : labels.notActiveRecently),
+    });
   };
 
   const flagLabel = (flag: RiskFlag) =>
@@ -336,6 +339,7 @@ export function TrialForecast({
           {data?.available && (
             <Column gap="6" style={{ opacity: isFetching ? 0.6 : 1, minWidth: 0 }}>
               <ForecastBody data={data} locale={locale} saving={saving} onSnapshot={runSnapshot} />
+              <LikelyBuyers rows={data.rows} />
               <Accordion type="multiple" className={styles.accordion}>
                 <AccordionItem>
                   {formatMessage(labels.trialsEndingSoonCount, { n: sorted.length })}
@@ -483,6 +487,50 @@ export function TrialForecast({
   );
 }
 
+const LIKELY_BUYERS = 5;
+
+/** The few people most likely to buy soon: the ones worth a personal nudge. */
+function LikelyBuyers({ rows }: { rows: ForecastRow[] }) {
+  const { formatMessage, labels, messages } = useMessages();
+  const top = [...rows].sort((a, b) => b.p14 - a.p14).slice(0, LIKELY_BUYERS);
+  if (!top.length) return null;
+  return (
+    <Column gap="2">
+      <Text weight="bold">{formatMessage(labels.likelyBuyers)}</Text>
+      <Grid columns="minmax(0, 3fr) 2fr 1fr 1fr" gap="2" alignItems="center">
+        <Text color="muted" size="1">
+          {formatMessage(labels.email)}
+        </Text>
+        <Text color="muted" size="1">
+          {formatMessage(labels.trialStatus)}
+        </Text>
+        <Text color="muted" size="1" align="right">
+          {formatMessage(labels.activeDays)}
+        </Text>
+        <Text color="muted" size="1" align="right">
+          {formatMessage(labels.probability14)}
+        </Text>
+        {top.map(r => (
+          <Fragment key={r.userId}>
+            <Text truncate title={r.email ?? r.userId}>
+              {r.email ?? `${r.userId.slice(0, 8)}…`}
+            </Text>
+            <Text color="muted">
+              {r.phase === 'inTrial'
+                ? formatMessage(messages.trialDayX, { x: r.trialDay })
+                : formatMessage(messages.endedDaysAgo, { x: r.daysSinceTrialEnd })}
+            </Text>
+            <Text align="right">{r.activeDays}</Text>
+            <Text align="right" weight="bold">
+              {pct(r.p14)}
+            </Text>
+          </Fragment>
+        ))}
+      </Grid>
+    </Column>
+  );
+}
+
 function ForecastBody({
   data,
   locale,
@@ -537,6 +585,17 @@ function ForecastBody({
           },
         )
       : null;
+  const rankingText =
+    backtest?.ranking && backtest.ranking.auc !== null
+      ? formatMessage(messages.forecastRanking, {
+          n: backtest.ranking.users,
+          days: backtest.ranking.days,
+          conversions: backtest.ranking.conversions,
+          auc: backtest.ranking.auc.toFixed(2),
+          previous:
+            backtest.ranking.previousAuc === null ? '—' : backtest.ranking.previousAuc.toFixed(2),
+        })
+      : null;
   const accuracyText = [
     accuracy?.weeks.length
       ? formatMessage(messages.forecastAccuracy, {
@@ -559,8 +618,10 @@ function ForecastBody({
           {formatMessage(messages.forecastHeadline, {
             x: one(headline.conversions7.expected),
             y: one(headline.conversions14.expected),
-            a: headline.conversions14.low,
-            b: headline.conversions14.high,
+            a7: headline.conversions7.low,
+            b7: headline.conversions7.high,
+            a14: headline.conversions14.low,
+            b14: headline.conversions14.high,
             revenue: usd(headline.revenue14.expected),
           })}
         </Text>
@@ -603,7 +664,7 @@ function ForecastBody({
         <InfoTip content={modelText}>{formatMessage(labels.howPIsSet)}</InfoTip>
         <InfoTip content={revenueText}>{formatMessage(labels.firstPayment)}</InfoTip>
         {backtestText && (
-          <InfoTip content={backtestText}>
+          <InfoTip content={[backtestText, rankingText].filter(Boolean)}>
             {formatMessage(
               backtest.withinRange ? labels.backtestInRange : labels.backtestOutOfRange,
             )}

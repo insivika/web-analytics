@@ -663,6 +663,10 @@ export const labels = defineMessages({
     id: 'label.projected-conversions',
     defaultMessage: 'Projected conversions',
   },
+  likelyBuyers: {
+    id: 'label.likely-buyers',
+    defaultMessage: 'Most likely to buy in the next 14 days',
+  },
   trialsEndingSoon: { id: 'label.trials-ending-soon', defaultMessage: 'Trials ending soon' },
   trialStatus: { id: 'label.trial-status', defaultMessage: 'Status' },
   probability14: { id: 'label.probability-14', defaultMessage: 'Chance to buy (next 14 days)' },
@@ -671,6 +675,7 @@ export const labels = defineMessages({
     id: 'label.what-predicts-conversion',
     defaultMessage: 'What predicts conversion',
   },
+  activeRecently: { id: 'label.active-recently', defaultMessage: 'active in the last 2 days' },
   usersForecast: { id: 'label.users-forecast', defaultMessage: 'Users in the forecast' },
   byTrialStatus: { id: 'label.by-trial-status', defaultMessage: 'By trial status' },
   byPlatform: { id: 'label.by-platform', defaultMessage: 'By platform' },
@@ -681,6 +686,10 @@ export const labels = defineMessages({
   backtestOutOfRange: {
     id: 'label.backtest-out-of-range',
     defaultMessage: 'Back-test: outside range',
+  },
+  notActiveRecently: {
+    id: 'label.not-active-recently',
+    defaultMessage: 'not active in the last 2 days',
   },
   forecastAccuracyLabel: { id: 'label.forecast-accuracy', defaultMessage: 'Accuracy' },
   noBillingData: { id: 'label.no-billing-data', defaultMessage: 'Why no billing data' },
@@ -1417,11 +1426,11 @@ export const messages = defineMessages({
   forecastHeadline: {
     id: 'message.forecast-headline',
     defaultMessage:
-      'Expected new paying customers: {x} in the next 7 days, {y} in the next 14 days (range {a}–{b}), about {revenue} in first payments.',
+      'Likely new paying customers: {a7}–{b7} in the next 7 days and {a14}–{b14} in the next 14 days (most likely about {x} and {y}), about {revenue} in first payments.',
   },
   forecastRange: {
     id: 'message.forecast-range',
-    defaultMessage: 'Range {low}–{high} (10th–90th percentile)',
+    defaultMessage: 'Most likely about {x}',
   },
   forecastRevenue: {
     id: 'message.forecast-revenue',
@@ -1440,7 +1449,7 @@ export const messages = defineMessages({
   forecastModel: {
     id: 'message.forecast-model',
     defaultMessage:
-      'Behavior model (active days and activation in the first 3 trial days, smoothed toward the overall rate): {rate} of trials convert, based on {n} trials since {since} with {conversions} conversions. Open trials count partially. Switches to logistic regression once there are {min} conversions.',
+      'Behavior model: what each user has done so far (active days, counting edits and app opens, whether they were active in the last 2 days, and whether they activated), read at trial days 3, 5, 7, 9, 11 and the last day and compared with past users at the same point. Small groups are pulled toward similar users. {rate} of trials convert, based on {n} trials since {since} with {conversions} conversions. Open trials count partially.',
   },
   forecastBillingNote: {
     id: 'message.forecast-billing-note',
@@ -1456,6 +1465,11 @@ export const messages = defineMessages({
     id: 'message.forecast-backtest-out',
     defaultMessage:
       'Back-test: for {n} trials that ended in the last 14 days, a forecast made 3 days before trial end predicted {predicted} conversions (range {low}–{high}); {actual} happened. Outside the range.',
+  },
+  forecastRanking: {
+    id: 'message.forecast-ranking',
+    defaultMessage:
+      'Ranking check on {n} trials that ended in the last {days} days ({conversions} bought): {auc} for this model vs {previous} for the old first-3-days model (0.5 = coin flip, 1 = perfect).',
   },
   forecastAccuracy: {
     id: 'message.forecast-accuracy',
@@ -1487,7 +1501,7 @@ export const messages = defineMessages({
   forecastHow1: {
     id: 'message.forecast-how-1',
     defaultMessage:
-      'Each of the {n} users gets a chance of buying. It starts from the conversion rate of past trial users who behaved like them in their first 3 trial days (active days and whether they activated; see “What predicts conversion”), pulled toward the overall {rate} so small groups don’t swing to extremes.',
+      'Each of the {n} users gets a chance of buying. It comes from past trial users who had done about the same by the same point in their trial: how many days they were active (edits or app opens), whether they were active in the last 2 days, and whether they activated. Small groups are pulled toward similar users so they don’t swing to extremes; overall, {rate} of trials convert.',
   },
   forecastHow2: {
     id: 'message.forecast-how-2',
@@ -1507,7 +1521,7 @@ export const messages = defineMessages({
   forecastRangeTip: {
     id: 'message.forecast-range-tip',
     defaultMessage:
-      'The middle 80% of {runs} simulated outcomes. Few users with low chances make this range wide.',
+      'The range is the middle 80% of {runs} simulated outcomes; “most likely” is their average. With only a few buyers a week, the real number naturally swings within this range.',
   },
   forecastPTip: {
     id: 'message.forecast-p-tip',
@@ -1517,7 +1531,7 @@ export const messages = defineMessages({
   forecastRiskTip: {
     id: 'message.forecast-risk-tip',
     defaultMessage:
-      'Trial ended, not bought: access stopped and they haven’t paid yet. Low engagement: at most 1 active day in the first 3 trial days. Not activated: never reached activation_complete.',
+      'Trial ended, not bought: access stopped and they haven’t paid yet. Low engagement: at most 1 active day so far. Not activated: never reached activation_complete.',
   },
   forecastScopeShort: {
     id: 'message.forecast-scope-short',
@@ -1527,6 +1541,10 @@ export const messages = defineMessages({
     id: 'message.forecast-p-detail',
     defaultMessage:
       'Next 7 days: {p7} · next 14 days: {p14} · buys at all: {total}. Behavior group: {segment}.',
+  },
+  forecastSegment: {
+    id: 'message.forecast-segment',
+    defaultMessage: 'By day {day}: {days} active days · {activated} · {recent}',
   },
   forecastSimilarBought: {
     id: 'message.forecast-similar-bought',

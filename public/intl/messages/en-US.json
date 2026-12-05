@@ -3805,6 +3805,24 @@
       "value": "Projected conversions"
     }
   ],
+  "label.likely-buyers": [
+    {
+      "type": 0,
+      "value": "Most likely to buy in the next 14 days"
+    }
+  ],
+  "label.active-recently": [
+    {
+      "type": 0,
+      "value": "active in the last 2 days"
+    }
+  ],
+  "label.not-active-recently": [
+    {
+      "type": 0,
+      "value": "not active in the last 2 days"
+    }
+  ],
   "label.risk": [
     {
       "type": 0,
@@ -4003,6 +4021,52 @@
       "value": " happened. Outside the range."
     }
   ],
+  "message.forecast-ranking": [
+    {
+      "type": 0,
+      "value": "Ranking check on "
+    },
+    {
+      "type": 1,
+      "value": "n"
+    },
+    {
+      "type": 0,
+      "value": " trials that ended in the last "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " days ("
+    },
+    {
+      "type": 1,
+      "value": "conversions"
+    },
+    {
+      "type": 0,
+      "value": " bought): "
+    },
+    {
+      "type": 1,
+      "value": "auc"
+    },
+    {
+      "type": 0,
+      "value": " for this model vs "
+    },
+    {
+      "type": 1,
+      "value": "previous"
+    },
+    {
+      "type": 0,
+      "value": " for the old first-3-days model (0.5 = coin flip, 1 = perfect)."
+    }
+  ],
   "message.forecast-billing-note": [
     {
       "type": 0,
@@ -4012,27 +4076,11 @@
   "message.forecast-headline": [
     {
       "type": 0,
-      "value": "Expected new paying customers: "
+      "value": "Likely new paying customers: "
     },
     {
       "type": 1,
-      "value": "x"
-    },
-    {
-      "type": 0,
-      "value": " in the next 7 days, "
-    },
-    {
-      "type": 1,
-      "value": "y"
-    },
-    {
-      "type": 0,
-      "value": " in the next 14 days (range "
-    },
-    {
-      "type": 1,
-      "value": "a"
+      "value": "a7"
     },
     {
       "type": 0,
@@ -4040,7 +4088,39 @@
     },
     {
       "type": 1,
-      "value": "b"
+      "value": "b7"
+    },
+    {
+      "type": 0,
+      "value": " in the next 7 days and "
+    },
+    {
+      "type": 1,
+      "value": "a14"
+    },
+    {
+      "type": 0,
+      "value": "–"
+    },
+    {
+      "type": 1,
+      "value": "b14"
+    },
+    {
+      "type": 0,
+      "value": " in the next 14 days (most likely about "
+    },
+    {
+      "type": 1,
+      "value": "x"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 1,
+      "value": "y"
     },
     {
       "type": 0,
@@ -4072,7 +4152,7 @@
   "message.forecast-model": [
     {
       "type": 0,
-      "value": "Behavior model (active days and activation in the first 3 trial days, smoothed toward the overall rate): "
+      "value": "Behavior model: what each user has done so far (active days, counting edits and app opens, whether they were active in the last 2 days, and whether they activated), read at trial days 3, 5, 7, 9, 11 and the last day and compared with past users at the same point. Small groups are pulled toward similar users. "
     },
     {
       "type": 1,
@@ -4104,15 +4184,7 @@
     },
     {
       "type": 0,
-      "value": " conversions. Open trials count partially. Switches to logistic regression once there are "
-    },
-    {
-      "type": 1,
-      "value": "min"
-    },
-    {
-      "type": 0,
-      "value": " conversions."
+      "value": " conversions. Open trials count partially."
     }
   ],
   "message.forecast-no-tracking": [
@@ -4130,23 +4202,11 @@
   "message.forecast-range": [
     {
       "type": 0,
-      "value": "Range "
+      "value": "Most likely about "
     },
     {
       "type": 1,
-      "value": "low"
-    },
-    {
-      "type": 0,
-      "value": "–"
-    },
-    {
-      "type": 1,
-      "value": "high"
-    },
-    {
-      "type": 0,
-      "value": " (10th–90th percentile)"
+      "value": "x"
     }
   ],
   "message.forecast-revenue": [
@@ -4406,7 +4466,7 @@
     },
     {
       "type": 0,
-      "value": " users gets a chance of buying. It starts from the conversion rate of past trial users who behaved like them in their first 3 trial days (active days and whether they activated; see “What predicts conversion”), pulled toward the overall "
+      "value": " users gets a chance of buying. It comes from past trial users who had done about the same by the same point in their trial: how many days they were active (edits or app opens), whether they were active in the last 2 days, and whether they activated. Small groups are pulled toward similar users so they don’t swing to extremes; overall, "
     },
     {
       "type": 1,
@@ -4414,7 +4474,7 @@
     },
     {
       "type": 0,
-      "value": " so small groups don’t swing to extremes."
+      "value": " of trials convert."
     }
   ],
   "message.forecast-how-2": [
@@ -4468,7 +4528,7 @@
   "message.forecast-range-tip": [
     {
       "type": 0,
-      "value": "The middle 80% of "
+      "value": "The range is the middle 80% of "
     },
     {
       "type": 1,
@@ -4476,13 +4536,13 @@
     },
     {
       "type": 0,
-      "value": " simulated outcomes. Few users with low chances make this range wide."
+      "value": " simulated outcomes; “most likely” is their average. With only a few buyers a week, the real number naturally swings within this range."
     }
   ],
   "message.forecast-risk-tip": [
     {
       "type": 0,
-      "value": "Trial ended, not bought: access stopped and they haven’t paid yet. Low engagement: at most 1 active day in the first 3 trial days. Not activated: never reached activation_complete."
+      "value": "Trial ended, not bought: access stopped and they haven’t paid yet. Low engagement: at most 1 active day so far. Not activated: never reached activation_complete."
     }
   ],
   "message.roi-months-n": [
@@ -4633,6 +4693,40 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "message.forecast-segment": [
+    {
+      "type": 0,
+      "value": "By day "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " active days · "
+    },
+    {
+      "type": 1,
+      "value": "activated"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "recent"
     }
   ],
   "message.forecast-scope-short": [

@@ -1,17 +1,27 @@
 import { DAY_MS, DEFAULT_TRIAL_SETTINGS, type TrialActivityRow } from '../trial';
 import {
   backtest,
+  buildProgressRows,
   buildTrainingRows,
+  checkpointAt,
+  checkpointsFor,
   computeEarlyFeatures,
   computeFirstPaymentValue,
   computeForecastAccuracy,
+  computeProgressFeatures,
   computeTrialForecast,
   DEFAULT_FORECAST_SETTINGS,
   type ForecastUser,
+  fitProgressForecast,
+  fitProgressModel,
   fitSegmentModel,
   fitTimingCurve,
   getForecastSince,
+  PROGRESS_MODEL_ID,
   priorTimingWeights,
+  progressProbability,
+  progressSegment,
+  rankingAuc,
   resolveOutcome,
   segmentOf,
   simulateSum,
@@ -382,8 +392,8 @@ describe('computeTrialForecast', () => {
     expect(f.headline.conversions14.low).toBeLessThanOrEqual(f.headline.conversions14.expected);
     expect(f.headline.conversions14.high).toBeGreaterThanOrEqual(f.headline.conversions14.expected);
     // Engaged users get higher probabilities than low-engagement ones.
-    const engaged = f.model.segments.find(s => s.segment === '3|activated');
-    const low = f.model.segments.find(s => s.segment === '0-1|not-activated');
+    const engaged = f.model.segments.find(s => s.segment === 'd3|2-3|activated|recent');
+    const low = f.model.segments.find(s => s.segment === 'd3|0-1|not-activated|quiet');
     expect(engaged.smoothed).toBeGreaterThan(low.smoothed);
     expect(f.rows.some(r => r.flags.includes('lowEngagement'))).toBe(true);
     expect(
@@ -422,8 +432,13 @@ describe('computeTrialForecast', () => {
   it('back-test lands near the actual number on a well-behaved cohort', () => {
     const b = backtest(users, activity, settings, fs, now);
     expect(b.users).toBeGreaterThan(0);
+    expect(b.modelId).toBe(PROGRESS_MODEL_ID);
     expect(b.predicted.low).toBeLessThanOrEqual(b.predicted.high);
     expect(Math.abs(b.predicted.expected - b.actual)).toBeLessThan(Math.max(4, b.actual));
+    // Both models rank engaged users (who buy more) above the rest.
+    expect(b.ranking.users).toBeGreaterThanOrEqual(b.users);
+    expect(b.ranking.auc).toBeGreaterThan(0.6);
+    expect(b.ranking.previousAuc).toBeGreaterThan(0.6);
   });
 });
 
@@ -474,5 +489,151 @@ describe('computeForecastAccuracy', () => {
     expect(acc.weeks).toHaveLength(1);
     expect(acc.weeks[0]).toMatchObject({ weekOf: '2026-10-19', predicted: 0.25, actual: 0 });
     expect(acc.resolvedUsers).toBe(1);
+  });
+});
+
+describe('progress model', () => {
+  const start = new Date(daysAgo(20));
+  const row = (eventName: string, day: number, userId = 'u'): TrialActivityRow => ({
+    userId,
+    eventName,
+    day,
+    count: 1,
+    firstAt: new Date(+start + day * DAY_MS + 3600_000),
+  });
+  const activity = [
+    row('trial_day_active', 0),
+    row('activation_complete', 0),
+    row('app_active_day', 2),
+    row('trial_day_active', 5),
+    row('app_active_day', 9),
+    row('app_active_day', 10),
+  ];
+
+  it('places checkpoints through the trial and picks the latest one reached', () => {
+    expect(checkpointsFor(14)).toEqual([3, 5, 7, 9, 11, 14]);
+    expect(checkpointsFor(7)).toEqual([3, 5, 7]);
+    expect(checkpointAt(1, [3, 5, 14])).toBe(3);
+    expect(checkpointAt(6.5, [3, 5, 14])).toBe(5);
+    expect(checkpointAt(25, [3, 5, 14])).toBe(14);
+  });
+
+  it('reads behavior so far (edits and app opens), recency and activation', () => {
+    expect(computeProgressFeatures(activity, start, settings, 3, now)).toEqual({
+      checkpoint: 3,
+      activeDays: 2,
+      recent: true, // day 2
+      activated: true,
+    });
+    expect(computeProgressFeatures(activity, start, settings, 9, now)).toMatchObject({
+      activeDays: 3,
+      recent: false, // nothing on days 7–8
+    });
+    expect(computeProgressFeatures(activity, start, settings, 11, now)).toMatchObject({
+      activeDays: 5,
+      recent: true,
+    });
+  });
+
+  it('never looks past the cutoff', () => {
+    const cutoff = new Date(+start + 1 * DAY_MS);
+    expect(computeProgressFeatures(activity, start, settings, 11, cutoff)).toMatchObject({
+      activeDays: 1,
+      activated: true,
+    });
+  });
+
+  it('names groups within the snapshot column width', () => {
+    const name = progressSegment({
+      checkpoint: 14,
+      activeDays: 0,
+      recent: false,
+      activated: false,
+    });
+    expect(name).toBe('d14|0-1|not-activated|quiet');
+    expect(name.length).toBeLessThanOrEqual(40);
+  });
+
+  it('smooths small groups toward their parent, and unseen groups use the parent', () => {
+    const f = (activeDays: number, recent: boolean, activated = true) => ({
+      checkpoint: 7,
+      activeDays,
+      recent,
+      activated,
+    });
+    const rows = [
+      { features: f(5, true), converted: true, exposure: 1 },
+      { features: f(5, true), converted: true, exposure: 1 },
+      { features: f(5, false), converted: false, exposure: 1 },
+      { features: f(1, false, false), converted: false, exposure: 1 },
+      { features: f(1, false, false), converted: false, exposure: 1 },
+    ];
+    const m = fitProgressModel(rows, 7, 2);
+    const base = 2 / 5;
+    const parent = (2 + 2 * base) / (3 + 2);
+    expect(m.baseRate).toBeCloseTo(base);
+    expect(m.predict(f(5, true)).p).toBeCloseTo((2 + 2 * parent) / (2 + 2));
+    expect(m.predict(f(5, false)).p).toBeCloseTo((0 + 2 * parent) / (1 + 2));
+    // 4+ days, activated, but no one "recent" in that exact group yet: falls back on the parent.
+    expect(m.predict(f(6, true)).p).toBeGreaterThan(m.predict(f(1, false, false)).p);
+  });
+
+  it('labels only users who reached the checkpoint unconverted, with what was known then', () => {
+    const curve = fitTimingCurve([], 14, 16, 10);
+    const window = { trialLengthDays: 14, postTrialDays: 16 };
+    const asOf = new Date(daysAgo(5));
+    const rows = buildProgressRows(
+      [
+        user({ userId: 'a', trialStart: daysAgo(40), convertedAt: daysAgo(25) }), // bought day 15
+        user({ userId: 'b', trialStart: daysAgo(40), convertedAt: daysAgo(38) }), // before day 7
+        user({ userId: 'c', trialStart: daysAgo(20), convertedAt: daysAgo(2) }), // after asOf
+        user({ userId: 'd', trialStart: daysAgo(10) }), // day 5 at asOf
+      ],
+      new Map(),
+      curve,
+      asOf,
+      window,
+      settings,
+      7,
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ converted: true, exposure: 1 });
+    expect(rows[1].converted).toBe(false);
+    expect(rows[1].exposure).toBeGreaterThan(0);
+    expect(rows[1].exposure).toBeLessThan(1);
+  });
+
+  it('gives engaged users higher chances, and chances fall as the window runs out', () => {
+    const { users, activity: cohortActivity } = cohort(300);
+    const byUser = new Map<string, TrialActivityRow[]>();
+    for (const r of cohortActivity) byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), r]);
+    const window = { trialLengthDays: 14, postTrialDays: 16 };
+    const fit = fitProgressForecast(users, byUser, now, window, fs, settings);
+    const engaged = users.find(u => u.activated);
+    const low = users.find(u => !u.activated);
+    const p = (u: ForecastUser, elapsed: number) =>
+      progressProbability(
+        fit,
+        byUser.get(u.userId) ?? [],
+        new Date(u.trialStart),
+        settings,
+        elapsed,
+        now,
+      );
+
+    expect(p(engaged, 10).pTotal).toBeGreaterThan(p(low, 10).pTotal);
+    expect(p(engaged, 10).p7).toBeLessThanOrEqual(p(engaged, 10).p14);
+    expect(p(engaged, 10).p14).toBeLessThanOrEqual(p(engaged, 10).pTotal + 1e-9);
+    expect(p(engaged, 16).pTotal).toBeGreaterThan(p(engaged, 27).pTotal);
+    expect(p(engaged, 30).pTotal).toBe(0);
+  });
+});
+
+describe('rankingAuc', () => {
+  it('is 1 for a perfect ranking, 0.5 for ties and null without both outcomes', () => {
+    expect(rankingAuc([0.9, 0.8, 0.1, 0.2], [true, true, false, false])).toBe(1);
+    expect(rankingAuc([0.5, 0.5, 0.5], [true, false, false])).toBe(0.5);
+    expect(rankingAuc([0.1, 0.9], [true, false])).toBe(0);
+    expect(rankingAuc([0.3], [true])).toBeNull();
   });
 });
