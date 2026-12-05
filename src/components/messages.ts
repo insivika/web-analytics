@@ -1237,6 +1237,7 @@ export const messages = defineMessages({
     id: 'message.active-of-eligible-short',
     defaultMessage: '{active} of {eligible}',
   },
+  paidSoFar: { id: 'message.paid-so-far', defaultMessage: '{n} paid so far' },
   activeOfEligible: {
     id: 'message.active-of-eligible',
     defaultMessage: '{active} of {eligible} users whose trial reached this day',

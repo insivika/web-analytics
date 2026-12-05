@@ -962,6 +962,8 @@ export interface TrialCohortRow extends TrialKpis {
   conversionFinal: boolean;
   /** All trials ended, but some are still inside the conversion settle period. */
   settling: boolean;
+  /** Users in the week who have paid so far (shown while the rate isn't final). */
+  paidSoFar: number;
   /** The signup week ended before the metric was tracked: show "Before tracking". */
   beforeTracking: Record<TrialRateKey, boolean>;
 }
@@ -1027,6 +1029,7 @@ export function computeWeeklyCohorts(
         conversionFinal,
         inProgress,
         settling: group.length > 0 && !inProgress && !conversionFinal,
+        paidSoFar: group.filter(u => u.converted).length,
         beforeTracking: {
           activated: before('activated'),
           active2: before('active2'),

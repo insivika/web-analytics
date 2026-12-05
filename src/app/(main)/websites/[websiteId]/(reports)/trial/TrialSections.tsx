@@ -529,6 +529,10 @@ export function TrialCohorts({ report }: { report: TrialReport }) {
                         {formatMessage(labels.beforeTracking)}
                       </Text>
                     </Column>
+                  ) : c.key === 'converted' && !row.conversionFinal ? (
+                    <Text color="muted">
+                      {formatMessage(messages.paidSoFar, { n: row.paidSoFar })}
+                    </Text>
                   ) : (
                     formatPct(row[c.key])
                   )}

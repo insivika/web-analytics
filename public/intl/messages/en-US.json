@@ -2313,6 +2313,16 @@
       "value": "eligible"
     }
   ],
+  "message.paid-so-far": [
+    {
+      "type": 1,
+      "value": "n"
+    },
+    {
+      "type": 0,
+      "value": " paid so far"
+    }
+  ],
   "message.active-users": [
     {
       "type": 1,
