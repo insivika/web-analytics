@@ -113,7 +113,8 @@ export const DEFAULT_TRIAL_SETTINGS: TrialSettings = {
   engagementEvents: [
     'event_created',
     'recurring_event_created',
-    'category_assigned',
+    // Items added from bank suggestions (server); category_assigned is no longer sent.
+    'suggestion_added',
     'categories_opened',
   ],
   pushShownEvent: 'push_prompt_shown',

@@ -355,14 +355,14 @@ describe('computeWeeklyCohorts', () => {
 describe('computeNotes', () => {
   test('only notes events with zero rows in the period', () => {
     const stats = allStats(daysAgo(60)).map(s =>
-      s.eventName === 'category_assigned' ? { ...s, periodCount: 0 } : s,
+      s.eventName === 'suggestion_added' ? { ...s, periodCount: 0 } : s,
     );
     const withoutPush = stats.filter(s => s.eventName !== settings.pushEvent);
 
     const starts = [{ userId: 'u', createdAt: daysAgo(2) }];
 
     expect(computeNotes(settings, stats, starts)).toEqual([
-      { type: 'noData', event: 'category_assigned' },
+      { type: 'noData', event: 'suggestion_added' },
     ]);
     expect(computeNotes(settings, withoutPush, starts).map(n => n.event)).toContain(
       settings.pushEvent,
