@@ -29,6 +29,12 @@
       "value": "Active day event"
     }
   ],
+  "label.open-day-event": [
+    {
+      "type": 0,
+      "value": "App open event (also counts as active; empty = edits only)"
+    }
+  ],
   "label.active-days": [
     {
       "type": 0,

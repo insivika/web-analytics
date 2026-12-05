@@ -53,6 +53,12 @@ export interface TrialSettings {
   daysSinceSignupProperty: string;
   trialLengthDays: number;
   activeDayEvent: string;
+  /**
+   * Also counts as an active day: the server's app_active_day (the user
+   * opened the app, with or without an edit, any subscription status).
+   * Empty = count activeDayEvent only.
+   */
+  openDayEvent: string;
   activationEvent: string;
   /** Ordered milestones; each step is reached by any one of its events. */
   milestones: string[][];
@@ -93,6 +99,7 @@ export const DEFAULT_TRIAL_SETTINGS: TrialSettings = {
   daysSinceSignupProperty: 'days_since_signup',
   trialLengthDays: 14,
   activeDayEvent: 'trial_day_active',
+  openDayEvent: 'app_active_day',
   activationEvent: 'activation_complete',
   milestones: [
     ['first_calendar_opened'],
@@ -129,7 +136,19 @@ export const DEFAULT_TRIAL_SETTINGS: TrialSettings = {
 };
 
 /** String settings that may be intentionally empty. */
-const OPTIONAL_STRINGS: (keyof TrialSettings)[] = ['conversionProperty', 'conversionPropertyValue'];
+const OPTIONAL_STRINGS: (keyof TrialSettings)[] = [
+  'conversionProperty',
+  'conversionPropertyValue',
+  'openDayEvent',
+];
+
+/** True for an event that makes its day an active day. */
+export function isActiveDayEvent(settings: TrialSettings, eventName: string): boolean {
+  return (
+    eventName === settings.activeDayEvent ||
+    (Boolean(settings.openDayEvent) && eventName === settings.openDayEvent)
+  );
+}
 
 const cleanList = (value: unknown): string[] =>
   Array.isArray(value) ? [...new Set(value.map(v => String(v).trim()).filter(Boolean))] : [];
@@ -178,6 +197,7 @@ export function getTrialActivityEventNames(settings: TrialSettings): string[] {
   return [
     ...new Set([
       settings.activeDayEvent,
+      settings.openDayEvent,
       settings.activationEvent,
       ...settings.milestones.flat(),
       ...settings.engagementEvents,
@@ -548,7 +568,7 @@ export function buildTrialUsers(
       acc.set(row.userId, user);
     }
 
-    if (row.eventName === settings.activeDayEvent) {
+    if (isActiveDayEvent(settings, row.eventName)) {
       user.activeDaySet.add(day);
     }
 
@@ -1035,8 +1055,9 @@ export function computeNotes(
   period?: TrialWindow,
 ): TrialNote[] {
   const counts = new Map(stats.map(s => [s.eventName, Number(s.periodCount) || 0]));
+  // openDayEvent only adds to activeDayEvent; no rows yet is not a problem.
   const notes: TrialNote[] = getTrialDefinitionEvents(settings)
-    .filter(event => !counts.get(event))
+    .filter(event => event !== settings.openDayEvent && !counts.get(event))
     .map(event => ({ type: 'noData', event }));
 
   const startRows = counts.get(settings.trialStartEvent) ?? 0;

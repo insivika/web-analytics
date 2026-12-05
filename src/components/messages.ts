@@ -553,6 +553,10 @@ export const labels = defineMessages({
   trialStartEvent: { id: 'label.trial-start-event', defaultMessage: 'Trial start event' },
   trialLengthDays: { id: 'label.trial-length-days', defaultMessage: 'Trial length (days)' },
   activeDayEvent: { id: 'label.active-day-event', defaultMessage: 'Active day event' },
+  openDayEvent: {
+    id: 'label.open-day-event',
+    defaultMessage: 'App open event (also counts as active; empty = edits only)',
+  },
   activationEvent: { id: 'label.activation-event', defaultMessage: 'Activation event' },
   milestones: { id: 'label.milestones', defaultMessage: 'Milestones' },
   engagementEvents: { id: 'label.engagement-events', defaultMessage: 'Engagement events' },

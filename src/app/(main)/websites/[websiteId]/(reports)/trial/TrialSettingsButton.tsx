@@ -29,6 +29,7 @@ const LIST_FIELDS = ['engagementEvents', 'conversionEvents', 'paidStatuses'] as 
 const TEXT_FIELDS = [
   'trialStartEvent',
   'activeDayEvent',
+  'openDayEvent',
   'activationEvent',
   'pushEvent',
   'pushAnswerProperty',
@@ -146,6 +147,9 @@ function TrialSettingsForm({ websiteId, onClose }: { websiteId: string; onClose:
           {field('daysSinceSignupProperty', formatMessage(labels.daysSinceSignupProperty))}
           {field('retrialThresholdDays', formatMessage(labels.retrialThresholdDays))}
           {field('activeDayEvent', formatMessage(labels.activeDayEvent))}
+          <FormField name="openDayEvent" label={formatMessage(labels.openDayEvent)}>
+            <TextField autoComplete="off" />
+          </FormField>
           {field('activationEvent', formatMessage(labels.activationEvent))}
         </Grid>
         <FormField name="milestones" label={formatMessage(labels.milestones)} rules={required}>

@@ -246,6 +246,22 @@ describe('buildTrialUsers', () => {
     expect(user.milestoneHours[0]).toBeCloseTo(2);
     expect(user.currentTrialDay).toBeNull();
   });
+
+  test('an app open counts as an active day unless openDayEvent is empty', () => {
+    const starts = new Map([['u', daysAgo(20)]]);
+    const activity: TrialActivityRow[] = [
+      ...active('u', 0),
+      { userId: 'u', eventName: 'app_active_day', day: 0, count: 1 },
+      { userId: 'u', eventName: 'app_active_day', day: 9, count: 1 },
+      { userId: 'u', eventName: 'app_active_day', day: 12, count: 1 },
+    ];
+
+    expect(build(starts, activity, [attr('u')])[0].activeDays).toBe(3);
+
+    const editsOnly = normalizeTrialSettings({ openDayEvent: '' });
+    expect(editsOnly.openDayEvent).toBe('');
+    expect(build(starts, activity, [attr('u')], [], editsOnly)[0].activeDays).toBe(1);
+  });
 });
 
 describe('computeFunnel', () => {

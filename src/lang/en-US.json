@@ -4,6 +4,7 @@
   "label.activated": "Activated",
   "label.activation-event": "Activation event",
   "label.active-day-event": "Active day event",
+  "label.open-day-event": "App open event (also counts as active; empty = edits only)",
   "label.active-days": "Active days",
   "label.active-days-at-least": "{x}+ active days",
   "label.activity": "Activity",

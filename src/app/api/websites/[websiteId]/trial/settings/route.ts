@@ -19,6 +19,7 @@ const trialSettingsSchema = z.object({
   trialStartEvent: eventName,
   trialLengthDays: z.coerce.number().int().min(1).max(90),
   activeDayEvent: eventName,
+  openDayEvent: z.string().trim().max(50),
   activationEvent: eventName,
   milestones: z.array(z.array(eventName).min(1).max(10)).max(20),
   engagementEvents: list,
