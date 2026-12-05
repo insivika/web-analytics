@@ -445,6 +445,13 @@ const COHORT_CTE = `
     select * from unnest({{userIds}}::text[], {{trialStarts}}::timestamptz[]) as c(user_id, trial_start)
   )`;
 
+/**
+ * Events that stand for several items at once and carry how many in a numeric
+ * `count` property: one bank-suggestion add can bring in several items, and
+ * each should count as an action.
+ */
+export const COUNTED_EVENTS = ['suggestion_added'];
+
 async function getTrialActivity(
   websiteId: string,
   settings: TrialSettings,
@@ -456,13 +463,17 @@ async function getTrialActivity(
     select c.user_id as "userId",
       e.event_name as "eventName",
       floor(extract(epoch from (e.created_at - c.trial_start)) / 86400)::int as day,
-      count(*)::int as count,
+      sum(greatest(coalesce(n.number_value, 1), 1))::int as count,
       min(e.created_at) as "firstAt"
     from website_event e
     join event_data u
       on u.website_event_id = e.event_id
       and u.data_key = {{userIdProperty}}
     join cohort c on c.user_id = u.string_value
+    left join event_data n
+      on n.website_event_id = e.event_id
+      and n.data_key = 'count'
+      and e.event_name = any({{countedEvents}}::text[])
     where e.website_id = {{websiteId::uuid}}
       and e.created_at >= {{minStart}}
       and e.event_name = any({{eventNames}}::text[])
@@ -474,6 +485,7 @@ async function getTrialActivity(
       websiteId,
       userIdProperty: settings.userIdProperty,
       eventNames: getTrialActivityEventNames(settings),
+      countedEvents: COUNTED_EVENTS,
       trialDays: settings.trialLengthDays,
       ...cohortParams(cohort),
     },
